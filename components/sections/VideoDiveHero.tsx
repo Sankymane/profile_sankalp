@@ -5,21 +5,13 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useLenis } from "lenis/react";
-import {
-  ArrowDown,
-  ArrowUpRight,
-  Compass,
-  FolderGit2,
-  MonitorPlay,
-  Sparkles,
-} from "lucide-react";
-import { HERO_CASES, HERO_IDENTITY } from "@/data/heroCases";
-import { CHAPTER_NAV } from "@/data/content";
+import { HERO_IDENTITY } from "@/data/heroCases";
+import LaptopWebsiteOS from "@/components/laptop/LaptopWebsiteOS";
 
 gsap.registerPlugin(ScrollTrigger);
 
 const TOTAL_CACHED_FRAMES = 56;
-const VIDEO_END_PROGRESS = 0.76; // Video finishes scrubbing at 76% of the pinned hero scroll
+const VIDEO_END_PROGRESS = 0.78; // Video finishes scrubbing into the MacBook Pro at 78% of hero pin
 
 export default function VideoDiveHero() {
   const lenis = useLenis();
@@ -29,6 +21,7 @@ export default function VideoDiveHero() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const desktopBadgeRef = useRef<HTMLDivElement>(null);
   const scrollTriggerRef = useRef<ScrollTrigger | null>(null);
+  const laptopScrollRef = useRef<HTMLDivElement>(null);
 
   const framesRef = useRef<(ImageBitmap | null)[]>([]);
   const framesReadyRef = useRef(false);
@@ -37,19 +30,25 @@ export default function VideoDiveHero() {
   const idleSwayAnimRef = useRef<Animation | null>(null);
 
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [activeTab, setActiveTab] = useState<"projects" | "explore">("projects");
-  const [caseIndex, setCaseIndex] = useState(0);
-  const [showLiveIframe, setShowLiveIframe] = useState(false);
+  const [targetJumpId, setTargetJumpId] = useState<string | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  const currentCase = HERO_CASES[caseIndex];
-
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setReducedMotion(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    const mqMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotion = () => setReducedMotion(mqMotion.matches);
+    syncMotion();
+    mqMotion.addEventListener("change", syncMotion);
+
+    const mqMobile = window.matchMedia("(max-width: 767px)");
+    const syncMobile = () => setIsMobileViewport(mqMobile.matches);
+    syncMobile();
+    mqMobile.addEventListener("change", syncMobile);
+
+    return () => {
+      mqMotion.removeEventListener("change", syncMotion);
+      mqMobile.removeEventListener("change", syncMobile);
+    };
   }, []);
 
   // Draw a specific normalized progress [0..1] onto the full-bleed canvas
@@ -209,7 +208,7 @@ export default function VideoDiveHero() {
       const st = ScrollTrigger.create({
         trigger: section,
         start: "top top",
-        end: "+=2000",
+        end: "+=1400",
         pin: true,
         scrub: 0.25,
         onUpdate: (self) => {
@@ -234,7 +233,7 @@ export default function VideoDiveHero() {
   const scrollToY = useCallback(
     (y: number) => {
       if (lenis) {
-        lenis.scrollTo(y, { duration: 1.25 });
+        lenis.scrollTo(y, { duration: 1.2 });
       } else {
         window.scrollTo({ top: y, behavior: reducedMotion ? "auto" : "smooth" });
       }
@@ -243,37 +242,80 @@ export default function VideoDiveHero() {
   );
 
   const jumpToHeroStart = useCallback(() => {
-    setShowLiveIframe(false);
+    setTargetJumpId(null);
+    if (laptopScrollRef.current) {
+      laptopScrollRef.current.scrollTop = 0;
+    }
     scrollToY(0);
   }, [scrollToY]);
 
-  const jumpToLaptopEnd = useCallback(() => {
-    const st = scrollTriggerRef.current;
-    if (st) {
-      const targetY = st.start + (st.end - st.start) * 0.88;
-      scrollToY(targetY);
-    } else {
-      scrollToY(1760);
-    }
-  }, [scrollToY]);
-
-  const jumpToChapter = useCallback(
-    (id: string) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      if (lenis) {
-        lenis.scrollTo(el, { duration: 1.15 });
+  const jumpToLaptopEnd = useCallback(
+    (jumpId?: string) => {
+      if (jumpId) {
+        setTargetJumpId(jumpId);
+      }
+      const st = scrollTriggerRef.current;
+      if (st) {
+        const targetY = st.start + (st.end - st.start) * 0.92;
+        scrollToY(targetY);
       } else {
-        el.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth" });
+        scrollToY(1288);
       }
     },
-    [lenis, reducedMotion]
+    [scrollToY]
   );
 
   // Opacity curves driven by scroll progress
   const introTextOpacity = Math.max(0, 1 - scrollProgress / 0.22);
-  const laptopUiProgress = Math.max(0, Math.min(1, (scrollProgress - 0.7) / 0.1));
+  const laptopUiProgress = Math.max(0, Math.min(1, (scrollProgress - 0.72) / 0.1));
   const isLaptopActive = laptopUiProgress > 0.2;
+
+  // Unified wheel handoff: when inside the laptop, wheel scrolls LaptopWebsiteOS;
+  // scrolling up at the very top of LaptopWebsiteOS smoothly scrubs the video backwards to Hero.
+  useEffect(() => {
+    if (!isLaptopActive) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      const el = laptopScrollRef.current;
+      if (!el) return;
+
+      const inside = el.contains(e.target as Node);
+      const atTop = el.scrollTop <= 2;
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+
+      if (e.deltaY > 0 && !atBottom) {
+        if (!inside) {
+          e.preventDefault();
+          el.scrollTop += e.deltaY;
+        }
+        return;
+      }
+
+      if (e.deltaY < 0) {
+        if (!atTop) {
+          if (!inside) {
+            e.preventDefault();
+            el.scrollTop += e.deltaY;
+          }
+          return;
+        }
+
+        // At top of internal OS and cursor is inside: hand back scroll-up to scrub video backward
+        if (inside) {
+          e.preventDefault();
+          const nextY = Math.max(0, window.scrollY + e.deltaY * 1.35);
+          if (lenis) {
+            lenis.scrollTo(nextY, { immediate: true });
+          } else {
+            window.scrollTo(0, nextY);
+          }
+        }
+      }
+    };
+
+    window.addEventListener("wheel", handleWheel, { passive: false });
+    return () => window.removeEventListener("wheel", handleWheel);
+  }, [isLaptopActive, lenis]);
 
   return (
     <section
@@ -317,281 +359,60 @@ export default function VideoDiveHero() {
 
         {/* ===================== DESKTOP END-OF-VIDEO MACBOOK SCREEN DISPLAY ===================== */}
         {/* Coordinates matched exactly to final frames (vid-90 / vid-100): left 16.5%, top 9.2%, width 67.2%, height 75% */}
-        <div
-          aria-hidden={!isLaptopActive}
-          style={{
-            left: "16.5%",
-            top: "9.2%",
-            width: "67.2%",
-            height: "75.0%",
-            opacity: laptopUiProgress,
-            transform: `scale(${0.96 + 0.04 * laptopUiProgress})`,
-            background: "linear-gradient(135deg, #0b2f20 0%, #0e3927 55%, #071e15 100%)",
-          }}
-          className={`hidden md:flex absolute z-[9] rounded-[10px] overflow-hidden border border-[#14503a]/30 text-[#f3f7f5] shadow-inner transition-opacity duration-150 flex-col justify-between p-5 lg:p-7 ${
-            isLaptopActive ? "pointer-events-auto" : "pointer-events-none"
-          }`}
-        >
-          {/* Laptop OS Top Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cfeee0]/20 pb-3">
-            <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#cfeee0]" />
-              <span className="font-mono text-[10px] sm:text-xs uppercase tracking-[0.2em] text-[#cfeee0]">
-                SANKALP.OS • INSIDE THE WORK
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("projects");
-                  setShowLiveIframe(false);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                  activeTab === "projects"
-                    ? "bg-[#cfeee0] text-[#0d0f0e]"
-                    : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                <FolderGit2 className="h-3.5 w-3.5" />
-                <span>Projects</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab("explore");
-                  setShowLiveIframe(false);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                  activeTab === "explore"
-                    ? "bg-[#cfeee0] text-[#0d0f0e]"
-                    : "bg-white/10 text-white hover:bg-white/20"
-                }`}
-              >
-                <Compass className="h-3.5 w-3.5" />
-                <span>Explore My World</span>
-              </button>
-            </div>
+        {!isMobileViewport && (
+          <div
+            aria-hidden={!isLaptopActive}
+            style={{
+              left: "16.8%",
+              top: "9.7%",
+              width: "66.4%",
+              height: "74.2%",
+              opacity: laptopUiProgress,
+              transform: `scale(${0.965 + 0.035 * laptopUiProgress})`,
+              backgroundColor: "#ffffff",
+            }}
+            className={`hidden md:flex absolute z-[9] rounded-[10px] overflow-hidden border border-[#0d0f0e]/20 shadow-[inset_0_0_20px_rgba(0,0,0,0.12)] transition-opacity duration-150 ${
+              isLaptopActive ? "pointer-events-auto" : "pointer-events-none"
+            }`}
+          >
+            <LaptopWebsiteOS
+              scrollContainerRef={laptopScrollRef}
+              targetJumpId={targetJumpId}
+              onJumpHandled={() => setTargetJumpId(null)}
+              onExitToHero={jumpToHeroStart}
+              isLaptopActive={isLaptopActive}
+            />
           </div>
-
-          {/* Laptop OS Main Content */}
-          {activeTab === "projects" ? (
-            <div className="relative flex-1 my-3 flex flex-col justify-between overflow-hidden rounded-xl border border-[#cfeee0]/15 bg-[#071e15]/60 p-4 sm:p-6">
-              {showLiveIframe ? (
-                <iframe
-                  src={currentCase.liveUrl}
-                  title={`${currentCase.title} live preview`}
-                  className="absolute inset-0 h-full w-full border-0 bg-white z-10"
-                  loading="lazy"
-                />
-              ) : (
-                <>
-                  {/* Project selector pills */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {HERO_CASES.map((item, idx) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setCaseIndex(idx)}
-                          className={`rounded-sm px-2.5 py-1 font-mono text-[10px] sm:text-xs font-bold transition-colors ${
-                            idx === caseIndex
-                              ? "bg-white text-[#0d0f0e]"
-                              : "bg-white/10 text-[#cfeee0] hover:bg-white/20"
-                          }`}
-                        >
-                          {item.title}
-                        </button>
-                      ))}
-                    </div>
-                    <span className="font-mono text-xs text-[#cfeee0]">
-                      0{caseIndex + 1} / 0{HERO_CASES.length}
-                    </span>
-                  </div>
-
-                  {/* Active project details */}
-                  <div className="my-auto py-3">
-                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[#cfeee0]">
-                      <Sparkles className="h-3 w-3" />
-                      {currentCase.accentLabel}
-                    </span>
-                    <h2 className="mt-1 font-[family-name:var(--font-anton)] text-3xl sm:text-5xl tracking-wide text-white">
-                      {currentCase.title}
-                    </h2>
-                    <p className="mt-2 max-w-2xl text-xs sm:text-base text-[#f3f7f5]/90 leading-relaxed">
-                      {currentCase.description}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {currentCase.stack.map((tech) => (
-                        <span
-                          key={tech}
-                          className="rounded-md bg-[#cfeee0]/15 border border-[#cfeee0]/25 px-2.5 py-0.5 font-mono text-[10px] text-[#cfeee0]"
-                        >
-                          {tech}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {/* Bottom action row */}
-              <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setShowLiveIframe((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-mono text-white hover:bg-white/25"
-                >
-                  <MonitorPlay className="h-3.5 w-3.5" />
-                  {showLiveIframe ? "Back to Summary" : "Live Frame"}
-                </button>
-
-                <a
-                  href={currentCase.liveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hero-tag inline-flex items-center gap-1.5 rounded-sm px-3.5 py-1.5 text-xs font-bold"
-                >
-                  <span>Visit Live</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 my-3 overflow-y-auto rounded-xl border border-[#cfeee0]/15 bg-[#071e15]/60 p-4 sm:p-5">
-              <div className="flex items-center justify-between mb-3">
-                <span className="font-[family-name:var(--font-anton)] text-xl sm:text-2xl uppercase tracking-wide text-white">
-                  Jump to Any Chapter
-                </span>
-                <span className="font-mono text-[10px] text-[#cfeee0]">11 IMMERSIVE WORLDS</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {CHAPTER_NAV.filter((c) => c.id !== "hero").map((ch, idx) => (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => jumpToChapter(ch.id)}
-                    className="group text-left rounded-xl border border-[#cfeee0]/20 bg-[#0b2f20]/80 p-2.5 sm:p-3 transition-all hover:border-[#cfeee0] hover:bg-[#14503a]"
-                  >
-                    <div className="font-mono text-[10px] text-[#cfeee0]">
-                      {String(idx + 1).padStart(2, "0")} • {ch.group}
-                    </div>
-                    <div className="mt-0.5 font-[family-name:var(--font-inter-tight)] text-xs sm:text-sm font-bold text-white group-hover:text-[#cfeee0]">
-                      {ch.label} →
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Laptop OS Footer */}
-          <div className="flex items-center justify-between gap-2 text-[10px] sm:text-xs font-mono text-[#cfeee0]">
-            <span>KEEP SCROLLING FOR CRICKET, BIKES &amp; MORE</span>
-            <button
-              type="button"
-              onClick={() => jumpToChapter("cricket")}
-              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-white hover:bg-white/20"
-            >
-              <span>Enter Story</span>
-              <ArrowDown className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* ===================== MOBILE END-OF-VIDEO LAPTOP SCREEN DISPLAY (< 768px) ===================== */}
-      <div
-        aria-hidden={!isLaptopActive}
-        style={{ opacity: laptopUiProgress }}
-        className={`md:hidden absolute inset-x-3 top-20 bottom-6 z-[9] rounded-2xl border border-[#cfeee0]/30 bg-[#0b2f20]/95 backdrop-blur-md p-4 text-[#f3f7f5] flex flex-col justify-between shadow-2xl ${
-          isLaptopActive ? "pointer-events-auto" : "pointer-events-none"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-[#cfeee0]/20 pb-2.5">
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#cfeee0]">
-            SANKALP.OS
-          </span>
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab("projects")}
-              className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                activeTab === "projects" ? "bg-[#cfeee0] text-[#0d0f0e]" : "bg-white/10 text-white"
-              }`}
-            >
-              Projects
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("explore")}
-              className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                activeTab === "explore" ? "bg-[#cfeee0] text-[#0d0f0e]" : "bg-white/10 text-white"
-              }`}
-            >
-              Chapters
-            </button>
-          </div>
-        </div>
-
-        {activeTab === "projects" ? (
-          <div className="my-2 flex-1 flex flex-col justify-between rounded-xl border border-[#cfeee0]/15 bg-[#071e15]/70 p-3.5">
-            <div className="flex flex-wrap gap-1">
-              {HERO_CASES.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setCaseIndex(idx)}
-                  className={`rounded-sm px-2 py-0.5 font-mono text-[10px] font-bold ${
-                    idx === caseIndex ? "bg-white text-[#0d0f0e]" : "bg-white/10 text-[#cfeee0]"
-                  }`}
-                >
-                  {item.title}
-                </button>
-              ))}
-            </div>
-            <div className="my-auto py-2">
-              <h3 className="font-[family-name:var(--font-anton)] text-2xl text-white">
-                {currentCase.title}
-              </h3>
-              <p className="mt-1 text-xs text-[#f3f7f5]/90 leading-relaxed">
-                {currentCase.description}
-              </p>
-            </div>
-            <a
-              href={currentCase.liveUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hero-tag inline-flex items-center justify-center gap-1 rounded-sm px-3 py-1.5 text-xs font-bold"
-            >
-              <span>Visit Live</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-          </div>
-        ) : (
-          <div className="my-2 flex-1 overflow-y-auto grid grid-cols-2 gap-2">
-            {CHAPTER_NAV.filter((c) => c.id !== "hero").map((ch) => (
-              <button
-                key={ch.id}
-                type="button"
-                onClick={() => jumpToChapter(ch.id)}
-                className="text-left rounded-xl border border-[#cfeee0]/20 bg-[#071e15]/80 p-2.5 text-xs font-bold text-white"
-              >
-                {ch.shortLabel} →
-              </button>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => jumpToChapter("cricket")}
-          className="w-full rounded-full bg-white/10 py-2 font-mono text-[11px] text-[#cfeee0]"
+      {isMobileViewport && (
+        <div
+          aria-hidden={!isLaptopActive}
+          style={{
+            opacity: laptopUiProgress,
+            backgroundColor: "#ffffff",
+            position: "absolute",
+            left: 12,
+            right: 12,
+            top: 98,
+            bottom: 20,
+            borderRadius: 16,
+          }}
+          className={`md:hidden z-[9] border border-[#0d0f0e]/20 overflow-hidden shadow-2xl ${
+            isLaptopActive ? "pointer-events-auto" : "pointer-events-none"
+          }`}
         >
-          Enter Story (Cricket &amp; More) ↓
-        </button>
-      </div>
+          <LaptopWebsiteOS
+            scrollContainerRef={laptopScrollRef}
+            targetJumpId={targetJumpId}
+            onJumpHandled={() => setTargetJumpId(null)}
+            onExitToHero={jumpToHeroStart}
+            isLaptopActive={isLaptopActive}
+          />
+        </div>
+      )}
 
       {/* ===================== HERO OVERLAY TEXTS ("what makes me" + "SANKALP" + Lanyard) ===================== */}
       <div
@@ -648,58 +469,67 @@ export default function VideoDiveHero() {
           {HERO_IDENTITY.script}
         </div>
 
-        {/* Hanging Lanyard ID Badge (desktop right corner, clear of about me / connect tags) */}
+        {/* Hanging Lanyard ID Badge (desktop right corner, shifted right and down clear of top tags) */}
         <div
           ref={desktopBadgeRef}
           onMouseEnter={handleBadgeHover}
-          style={{ right: "212px", left: "auto", top: "-14px" }}
-          className="hidden lg:block pointer-events-auto absolute origin-top cursor-pointer scale-[0.86]"
+          style={{ right: "clamp(44px, 5.5vw, 96px)", left: "auto", top: "-12px" }}
+          className="hidden lg:block pointer-events-auto absolute origin-top cursor-pointer"
         >
-          <div className="mx-auto w-[26px] h-[118px] bg-gradient-to-b from-[#e9eeeb] to-[#ffffff] shadow-md relative">
-            <div className="absolute inset-x-0 top-0 bottom-0 opacity-20 bg-[repeating-linear-gradient(45deg,#0b2f20_0px,#0b2f20_2px,transparent_2px,transparent_6px)]" />
-          </div>
-          <div className="mx-auto -mt-1 w-[24px] h-[20px] rounded-md bg-gradient-to-b from-[#d4d8e1] via-[#ffffff] to-[#9aa1ad] border border-black/20 shadow flex items-center justify-center">
-            <span className="h-2 w-2 rounded-full bg-[#11402c]" />
-          </div>
+          <div style={{ transform: "scale(0.86)", transformOrigin: "top center" }}>
+            <div
+              className="mx-auto shadow-md relative"
+              style={{
+                width: "26px",
+                height: "140px",
+                background: "linear-gradient(180deg, #e9eeeb 0%, #ffffff 100%)",
+              }}
+            >
+              <div className="absolute inset-x-0 top-0 bottom-0 opacity-20 bg-[repeating-linear-gradient(45deg,#0b2f20_0px,#0b2f20_2px,transparent_2px,transparent_6px)]" />
+            </div>
+            <div className="mx-auto -mt-1 w-[24px] h-[20px] rounded-md bg-gradient-to-b from-[#d4d8e1] via-[#ffffff] to-[#9aa1ad] border border-black/20 shadow flex items-center justify-center">
+              <span className="h-2 w-2 rounded-full bg-[#11402c]" />
+            </div>
 
-          <div className="-mt-1 w-[212px] rounded-2xl bg-white/25 p-1.5 backdrop-blur-md border border-white/55 shadow-[0_22px_45px_rgba(0,0,0,0.45)]">
-            <div className="rounded-xl bg-[#f7faf8] p-3 text-[#0d0f0e]">
-              <div className="flex items-center justify-between border-b border-black/10 pb-1.5">
-                <span className="font-[family-name:var(--font-inter-tight)] text-xs font-extrabold tracking-wider">
-                  {HERO_IDENTITY.lanyard.headerLeft}
-                  <span className="ml-1 font-semibold text-[#11402c]">
-                    {HERO_IDENTITY.lanyard.headerRight}
-                  </span>
-                </span>
-                <span className="font-mono text-[11px] font-bold text-[#11402c]">
-                  {HERO_IDENTITY.lanyard.year}
-                </span>
-              </div>
-
-              <div className="mt-1.5 font-[family-name:var(--font-inter-tight)] text-[9.5px] font-bold tracking-[0.16em] text-[#11402c]">
-                {HERO_IDENTITY.lanyard.role}
-              </div>
-
-              <div className="mt-1.5 overflow-hidden rounded-lg border border-black/10 bg-[#0b2f20] aspect-[4/4.2]">
-                <img
-                  src={HERO_IDENTITY.lanyard.photoSrc}
-                  alt="Sankalp Mane ID card portrait"
-                  className="ph h-full w-full object-cover object-top"
-                />
-              </div>
-
-              <div className="mt-2 space-y-1">
-                {HERO_IDENTITY.lanyard.rows.map((row) => (
-                  <div
-                    key={row.label}
-                    className="flex items-baseline justify-between gap-2 border-b border-dotted border-black/25 pb-0.5 text-[9px]"
-                  >
-                    <span className="font-mono font-semibold text-black/55">{row.label}</span>
-                    <span className="font-[family-name:var(--font-inter-tight)] font-bold text-[#0d0f0e] text-right">
-                      {row.value}
+            <div className="-mt-1 w-[212px] rounded-2xl bg-white/25 p-1.5 backdrop-blur-md border border-white/55 shadow-[0_22px_45px_rgba(0,0,0,0.45)]">
+              <div className="rounded-xl bg-[#f7faf8] p-3 text-[#0d0f0e]">
+                <div className="flex items-center justify-between border-b border-black/10 pb-1.5">
+                  <span className="font-[family-name:var(--font-inter-tight)] text-xs font-extrabold tracking-wider">
+                    {HERO_IDENTITY.lanyard.headerLeft}
+                    <span className="ml-1 font-semibold text-[#11402c]">
+                      {HERO_IDENTITY.lanyard.headerRight}
                     </span>
-                  </div>
-                ))}
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-[#11402c]">
+                    {HERO_IDENTITY.lanyard.year}
+                  </span>
+                </div>
+
+                <div className="mt-1.5 font-[family-name:var(--font-inter-tight)] text-[9.5px] font-bold tracking-[0.16em] text-[#11402c]">
+                  {HERO_IDENTITY.lanyard.role}
+                </div>
+
+                <div className="mt-1.5 overflow-hidden rounded-lg border border-black/10 bg-[#0b2f20] aspect-[4/4.2]">
+                  <img
+                    src={HERO_IDENTITY.lanyard.photoSrc}
+                    alt="Sankalp Mane ID card portrait"
+                    className="ph h-full w-full object-cover object-top"
+                  />
+                </div>
+
+                <div className="mt-2 space-y-1">
+                  {HERO_IDENTITY.lanyard.rows.map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex items-baseline justify-between gap-2 border-b border-dotted border-black/25 pb-0.5 text-[9px]"
+                    >
+                      <span className="font-mono font-semibold text-black/55">{row.label}</span>
+                      <span className="font-[family-name:var(--font-inter-tight)] font-bold text-[#0d0f0e] text-right">
+                        {row.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -719,7 +549,7 @@ export default function VideoDiveHero() {
             </button>
             <button
               type="button"
-              onClick={jumpToLaptopEnd}
+              onClick={() => jumpToLaptopEnd("os-projects")}
               className="hero-tag rounded-sm px-3.5 py-1.5 text-xs sm:text-sm"
             >
               {HERO_IDENTITY.navTags.topLeft2}
@@ -741,14 +571,14 @@ export default function VideoDiveHero() {
           <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             <button
               type="button"
-              onClick={() => jumpToChapter("cricket")}
+              onClick={() => jumpToLaptopEnd("os-cricket")}
               className="hero-tag rounded-sm px-3.5 py-1.5 text-xs sm:text-sm"
             >
               {HERO_IDENTITY.navTags.topRight1}
             </button>
             <button
               type="button"
-              onClick={() => jumpToChapter("coding-profiles")}
+              onClick={() => jumpToLaptopEnd("os-academics")}
               className="hero-tag rounded-sm px-3.5 py-1.5 text-xs sm:text-sm"
             >
               {HERO_IDENTITY.navTags.topRight2}
@@ -768,7 +598,7 @@ export default function VideoDiveHero() {
           </div>
           <button
             type="button"
-            onClick={jumpToLaptopEnd}
+            onClick={() => jumpToLaptopEnd("os-projects")}
             className="pointer-events-auto font-[family-name:var(--font-inter-tight)] text-[11px] font-bold tracking-[0.26em] text-white drop-shadow"
           >
             {HERO_IDENTITY.scrollHint}

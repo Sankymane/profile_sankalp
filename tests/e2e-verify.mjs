@@ -28,13 +28,23 @@ function verifyRepoAssets() {
   console.log(`✓ Verified ${requiredMedia.length} media assets in public/media/`);
 }
 
+function loadChromium() {
+  const require = createRequire(import.meta.url);
+  for (const candidate of ["playwright-core", "/tmp/pw-check/node_modules/playwright-core"]) {
+    try {
+      const mod = require(candidate);
+      if (mod?.chromium) return mod.chromium;
+    } catch {
+      // Try next location
+    }
+  }
+  return null;
+}
+
 async function verifyBrowserIfAvailable() {
-  let chromium;
-  try {
-    const require = createRequire(import.meta.url);
-    ({ chromium } = require("playwright-core"));
-  } catch {
-    console.log("ℹ playwright-core not installed locally; skipping headless browser assertions.");
+  const chromium = loadChromium();
+  if (!chromium) {
+    console.log("ℹ playwright-core not installed; skipping live headless browser assertions.");
     return;
   }
 
@@ -56,30 +66,76 @@ async function verifyBrowserIfAvailable() {
     const heroState = await page.evaluate(() => {
       const video = document.querySelector("#hero video");
       const rect = video?.getBoundingClientRect();
+      const topSections = document.querySelectorAll("main > section, main > .pin-spacer > section").length;
+      const badge = Array.from(document.querySelectorAll("span")).find((el) =>
+        el.textContent?.includes("SANKALP")
+      )?.closest(".scale-\\[0\\.86\\]");
+      const badgeRect = badge?.getBoundingClientRect();
       return {
         paused: video?.paused,
         currentTime: video?.currentTime,
         width: rect?.width ?? 0,
         height: rect?.height ?? 0,
+        topSections,
+        badgeTop: badgeRect?.top ?? 0,
+        badgeRight: badgeRect ? window.innerWidth - badgeRect.right : 0,
       };
     });
 
     assert.equal(heroState.paused, true, "Hero video must be static/paused at initial load");
     assert.equal(heroState.currentTime, 0, "Hero video must start at t=0");
     assert.ok(heroState.width >= 1440 && heroState.height >= 900, "Hero video container must cover viewport");
+    assert.equal(heroState.topSections, 1, "Only #hero should render below <main>; all chapters live inside laptop");
 
-    // Scroll forward into MacBook OS
+    // Scroll forward into MacBook Pro
     await page.mouse.move(720, 450);
     for (let i = 0; i < 12; i++) {
-      await page.mouse.wheel(0, 150);
+      await page.mouse.wheel(0, 140);
       await page.waitForTimeout(60);
     }
-    await page.waitForTimeout(500);
-    const osVisible = await page.getByText("SANKALP.OS • INSIDE THE WORK").isVisible();
-    assert.equal(osVisible, true, "MacBook SANKALP.OS display must appear at end of video scrub");
+    await page.waitForTimeout(550);
+
+    const osVisible = await page.getByText("sankalpmane.dev/world").isVisible();
+    assert.equal(osVisible, true, "White LaptopWebsiteOS must appear inside the MacBook at end of scrub");
+
+    const osDetails = await page.evaluate(() => {
+      const scroller = document.querySelector("#hero [data-lenis-prevent]");
+      const bg = scroller ? getComputedStyle(scroller).backgroundColor : "";
+      const sectionsPresent = [
+        "#os-projects",
+        "#os-cricket",
+        "#os-bikes",
+        "#os-cars",
+        "#os-speaking",
+        "#os-mind",
+        "#os-culture",
+        "#os-academics",
+      ].every((id) => Boolean(document.querySelector(`#hero ${id}`)));
+      return {
+        bg,
+        sectionsPresent,
+        initialScrollTop: scroller?.scrollTop ?? -1,
+      };
+    });
+
+    assert.equal(osDetails.bg, "rgb(255, 255, 255)", "LaptopWebsiteOS interior must use crisp white theme");
+    assert.equal(osDetails.sectionsPresent, true, "All chapters must render inside the MacBook screen");
+
+    // Scroll further down inside laptop OS
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.wheel(0, 220);
+      await page.waitForTimeout(60);
+    }
+    await page.waitForTimeout(350);
+
+    const scrolledInsideTop = await page.evaluate(() => {
+      const scroller = document.querySelector("#hero [data-lenis-prevent]");
+      return scroller ? scroller.scrollTop : 0;
+    });
+    assert.ok(scrolledInsideTop > 200, `Expected LaptopWebsiteOS to scroll internally, got scrollTop=${scrolledInsideTop}`);
 
     assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join(", ")}`);
-    console.log("✓ Passed live browser Hero video static-start + forward scrub assertions");
+    console.log("✓ Passed live browser white-theme Laptop OS & Hero video scrub assertions");
   } finally {
     await browser.close();
   }

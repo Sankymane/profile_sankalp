@@ -7,6 +7,7 @@ interface OrganicMediaMaskProps {
   variant?: OrganicMaskVariant;
   className?: string;
   innerClassName?: string;
+  style?: React.CSSProperties;
   showContourStroke?: boolean;
   crimsonGlow?: boolean;
   children: React.ReactNode;
@@ -20,6 +21,7 @@ export default function OrganicMediaMask({
   variant = "symbiote-1",
   className = "",
   innerClassName = "",
+  style,
   showContourStroke = true,
   crimsonGlow = false,
   children,
@@ -29,6 +31,7 @@ export default function OrganicMediaMask({
 
   return (
     <div
+      style={style}
       className={`group relative isolate ${
         crimsonGlow
           ? "drop-shadow-[0_0_28px_rgba(207,238,224,0.22)]"
