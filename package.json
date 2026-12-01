@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:e2e": "node tests/e2e-verify.mjs"
   },
   "overrides": {
     "magic-string": "0.30.21"

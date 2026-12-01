@@ -86,9 +86,20 @@ export default function VideoDiveHero() {
     }
   }, []);
 
-  // Pre-decode frames into ImageBitmaps for instantaneous 60fps forward & backward scrubbing
+  // Paint poster frame immediately on mount, then pre-decode all frames for 60fps forward/backward scrub
   useEffect(() => {
     let cancelled = false;
+
+    const posterImg = new Image();
+    posterImg.src = "/media/hero-dive-poster.jpg";
+    posterImg.onload = () => {
+      if (cancelled || framesReadyRef.current || !canvasRef.current) return;
+      const ctx = canvasRef.current.getContext("2d");
+      if (ctx && targetProgressRef.current <= 0.02) {
+        ctx.drawImage(posterImg, 0, 0, canvasRef.current.width, canvasRef.current.height);
+      }
+    };
+
     const decoder = document.createElement("video");
     decoder.src = "/media/hero-dive.mp4";
     decoder.muted = true;
@@ -261,8 +272,8 @@ export default function VideoDiveHero() {
 
   // Opacity curves driven by scroll progress
   const introTextOpacity = Math.max(0, 1 - scrollProgress / 0.22);
-  const laptopUiProgress = Math.max(0, Math.min(1, (scrollProgress - 0.72) / 0.14));
-  const isLaptopActive = laptopUiProgress > 0.25;
+  const laptopUiProgress = Math.max(0, Math.min(1, (scrollProgress - 0.7) / 0.1));
+  const isLaptopActive = laptopUiProgress > 0.2;
 
   return (
     <section
@@ -271,11 +282,18 @@ export default function VideoDiveHero() {
       className="relative h-[100dvh] w-full overflow-hidden bg-[#0b2f20] select-none"
     >
       {/* ===================== 16:9 ASPECT-LOCKED VIDEO + LAPTOP SCREEN STAGE ===================== */}
-      <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[max(100vw,177.78vh)] h-[max(100vh,56.25vw)]">
+      <div
+        style={{
+          width: "max(100vw, 177.78vh)",
+          height: "max(100vh, 56.25vw)",
+        }}
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+      >
         {/* Static-start fallback video (paused at t=0 until pre-decoded frames take over) */}
         <video
           ref={videoRef}
           src="/media/hero-dive.mp4"
+          poster="/media/hero-dive-poster.jpg"
           muted
           playsInline
           preload="auto"
@@ -308,8 +326,9 @@ export default function VideoDiveHero() {
             height: "75.0%",
             opacity: laptopUiProgress,
             transform: `scale(${0.96 + 0.04 * laptopUiProgress})`,
+            background: "linear-gradient(135deg, #0b2f20 0%, #0e3927 55%, #071e15 100%)",
           }}
-          className={`hidden md:flex absolute z-[9] rounded-[10px] overflow-hidden border border-[#14503a]/30 bg-gradient-to-br from-[#0b2f20] via-[#0e3927] to-[#071e15] text-[#f3f7f5] shadow-inner transition-opacity duration-150 flex-col justify-between p-5 lg:p-7 ${
+          className={`hidden md:flex absolute z-[9] rounded-[10px] overflow-hidden border border-[#14503a]/30 text-[#f3f7f5] shadow-inner transition-opacity duration-150 flex-col justify-between p-5 lg:p-7 ${
             isLaptopActive ? "pointer-events-auto" : "pointer-events-none"
           }`}
         >
@@ -616,8 +635,10 @@ export default function VideoDiveHero() {
 
         {/* Handwritten "what makes me" Script (left emerald corner) */}
         <div
-          className="absolute left-5 sm:left-12 top-[96px] sm:top-[168px] -rotate-[8deg] text-white"
+          className="absolute -rotate-[8deg] text-white"
           style={{
+            left: "clamp(20px, 4vw, 56px)",
+            top: "clamp(108px, 21vh, 198px)",
             fontFamily: "var(--font-caveat-brush), cursive",
             fontSize: "clamp(34px, 5.5vw, 76px)",
             lineHeight: 0.95,
@@ -627,12 +648,12 @@ export default function VideoDiveHero() {
           {HERO_IDENTITY.script}
         </div>
 
-        {/* Hanging Lanyard ID Badge (desktop right corner) */}
+        {/* Hanging Lanyard ID Badge (desktop right corner, clear of about me / connect tags) */}
         <div
           ref={desktopBadgeRef}
           onMouseEnter={handleBadgeHover}
-          style={{ right: "44px", top: "-14px" }}
-          className="hidden lg:block pointer-events-auto absolute origin-top cursor-pointer scale-[0.88]"
+          style={{ right: "212px", left: "auto", top: "-14px" }}
+          className="hidden lg:block pointer-events-auto absolute origin-top cursor-pointer scale-[0.86]"
         >
           <div className="mx-auto w-[26px] h-[118px] bg-gradient-to-b from-[#e9eeeb] to-[#ffffff] shadow-md relative">
             <div className="absolute inset-x-0 top-0 bottom-0 opacity-20 bg-[repeating-linear-gradient(45deg,#0b2f20_0px,#0b2f20_2px,transparent_2px,transparent_6px)]" />

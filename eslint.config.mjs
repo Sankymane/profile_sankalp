@@ -20,6 +20,7 @@ const eslintConfig = [
       "agents_skill/**",
       "Sankalp Element/**",
       "scripts/**",
+      "tests/**",
     ],
   },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
