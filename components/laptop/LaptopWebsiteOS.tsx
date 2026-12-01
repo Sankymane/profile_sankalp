@@ -333,24 +333,25 @@ export default function LaptopWebsiteOS({
       {/* Scrollable White Website Body Inside the MacBook Screen */}
       <div
         ref={scrollContainerRef}
-        data-lenis-prevent
-        className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth bg-[#ffffff] text-[#0d0f0e]"
+        data-laptop-scroller="true"
+        className="flex-1 overflow-y-auto overflow-x-hidden bg-[#ffffff] text-[#0d0f0e]"
+        style={{ overscrollBehavior: "contain" }}
       >
         {/* 1. FEATURED PROJECTS & QUEST IT SHOWCASE (Top of Laptop Website) */}
         <section
           id="os-projects"
-          className="px-4 sm:px-7 py-6 sm:py-8 bg-gradient-to-b from-[#ffffff] to-[#f4f7f5] border-b border-[#0d0f0e]/10"
+          className="px-4 sm:px-6 py-4 sm:py-5 bg-gradient-to-b from-[#ffffff] to-[#f4f7f5] border-b border-[#0d0f0e]/10"
         >
-          <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+          <div className="flex flex-wrap items-end justify-between gap-2.5 mb-3.5">
             <div>
               <span className="inline-block rounded-sm bg-[#0b2f20] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#cfeee0]">
                 SANKALP.OS • LIVE WORKSPACE
               </span>
-              <h2 className="mt-2 font-[family-name:var(--font-anton)] text-3xl sm:text-5xl uppercase tracking-wide text-[#0d0f0e] leading-none">
+              <h2 className="mt-1.5 font-[family-name:var(--font-anton)] text-2xl sm:text-4xl uppercase tracking-wide text-[#0d0f0e] leading-none">
                 WHAT MAKES ME SANKALP
               </h2>
               <p
-                className="mt-1 -rotate-1 text-xl sm:text-2xl text-[#14503a]"
+                className="mt-0.5 -rotate-1 text-lg sm:text-xl text-[#14503a]"
                 style={{ fontFamily: "var(--font-caveat-brush), cursive" }}
               >
                 Projects, Sports, Speed, Mind &amp; Code — all inside here.

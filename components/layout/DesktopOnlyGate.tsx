@@ -91,9 +91,8 @@ function MobileDeveloperRequest() {
           className="mt-3 text-sm leading-relaxed"
           style={{ color: "rgba(13, 15, 14, 0.78)" }}
         >
-          Hey! This interactive 3D laptop experience &amp; portfolio OS is built specifically for
-          desktop and laptop screens. Please open this website on a desktop browser for the full
-          experience.
+          Hey! you&apos;re viewing Sanky&apos;s portfolio! This experience is designed for desktop screens, where you can explore my world, discover what
+          I build, and get to know me better. Switch to a desktop or laptop for the complete experience!
         </p>
 
         <button

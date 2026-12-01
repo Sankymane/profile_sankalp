@@ -87,19 +87,19 @@ async function verifyBrowserIfAvailable() {
     assert.ok(heroState.width >= 1440 && heroState.height >= 900, "Hero video container must cover viewport");
     assert.equal(heroState.topSections, 1, "Only #hero should render below <main>; all chapters live inside laptop");
 
-    // Scroll forward into MacBook Pro
+    // Scroll forward into MacBook Pro pause plateau (~900px) and verify clean pause at top of laptop site
     await page.mouse.move(720, 450);
-    for (let i = 0; i < 12; i++) {
-      await page.mouse.wheel(0, 140);
-      await page.waitForTimeout(60);
+    for (let i = 0; i < 6; i++) {
+      await page.mouse.wheel(0, 150);
+      await page.waitForTimeout(55);
     }
-    await page.waitForTimeout(550);
+    await page.waitForTimeout(600);
 
     const osVisible = await page.getByText("sankalpmane.dev/world").isVisible();
     assert.equal(osVisible, true, "White LaptopWebsiteOS must appear inside the MacBook at end of scrub");
 
     const osDetails = await page.evaluate(() => {
-      const scroller = document.querySelector("#hero [data-lenis-prevent]");
+      const scroller = document.querySelector("#hero [data-laptop-scroller='true']");
       const bg = scroller ? getComputedStyle(scroller).backgroundColor : "";
       const sectionsPresent = [
         "#os-projects",
@@ -120,19 +120,32 @@ async function verifyBrowserIfAvailable() {
 
     assert.equal(osDetails.bg, "rgb(255, 255, 255)", "LaptopWebsiteOS interior must use crisp white theme");
     assert.equal(osDetails.sectionsPresent, true, "All chapters must render inside the MacBook screen");
+    assert.ok(
+      osDetails.initialScrollTop <= 20,
+      `Expected pause plateau to keep laptop top homepage framed initially, got scrollTop=${osDetails.initialScrollTop}`
+    );
 
-    // Scroll further down inside laptop OS
-    for (let i = 0; i < 8; i++) {
+    // Continue scrolling past the open-laptop pause plateau into LaptopWebsiteOS content
+    for (let i = 0; i < 14; i++) {
       await page.mouse.wheel(0, 220);
-      await page.waitForTimeout(60);
+      await page.waitForTimeout(55);
     }
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(550);
 
     const scrolledInsideTop = await page.evaluate(() => {
-      const scroller = document.querySelector("#hero [data-lenis-prevent]");
+      const scroller = document.querySelector("#hero [data-laptop-scroller='true']");
       return scroller ? scroller.scrollTop : 0;
     });
     assert.ok(scrolledInsideTop > 200, `Expected LaptopWebsiteOS to scroll internally, got scrollTop=${scrolledInsideTop}`);
+
+    // Scroll back up to exit back toward Hero cleanly
+    for (let i = 0; i < 24; i++) {
+      await page.mouse.wheel(0, -240);
+      await page.waitForTimeout(50);
+    }
+    await page.waitForTimeout(700);
+    const returnedTopY = await page.evaluate(() => window.scrollY);
+    assert.ok(returnedTopY < 300, `Expected unscrolling to smoothly return toward Hero start, got scrollY=${returnedTopY}`);
 
     assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join(", ")}`);
     console.log("✓ Passed live browser white-theme Laptop OS & Hero video scrub assertions");

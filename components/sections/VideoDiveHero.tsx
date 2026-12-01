@@ -10,8 +10,9 @@ import LaptopWebsiteOS from "@/components/laptop/LaptopWebsiteOS";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const TOTAL_CACHED_FRAMES = 56;
-const VIDEO_END_PROGRESS = 0.78; // Video finishes scrubbing into the MacBook Pro at 78% of hero pin
+const TOTAL_CACHED_FRAMES = 48;
+const VIDEO_END_PROGRESS = 0.34; // Fast, fluid 3D dive completes around ~714px of scroll
+const SCROLL_ENGAGE_PROGRESS = 0.76; // Generous ~880px open-laptop pause plateau (34% -> 76%) before inner scrolling begins
 
 export default function VideoDiveHero() {
   const lenis = useLenis();
@@ -26,10 +27,14 @@ export default function VideoDiveHero() {
   const framesRef = useRef<(ImageBitmap | null)[]>([]);
   const framesReadyRef = useRef(false);
   const lastDrawnIdxRef = useRef(-1);
-  const targetProgressRef = useRef(0);
+  const targetVideoPRef = useRef(0);
+  const renderedVideoPRef = useRef(0);
+  const targetInnerScrollRef = useRef(0);
+  const innerScrollActiveRef = useRef(false);
   const idleSwayAnimRef = useRef<Animation | null>(null);
 
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [videoAtMacbook, setVideoAtMacbook] = useState(false);
   const [targetJumpId, setTargetJumpId] = useState<string | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -51,11 +56,9 @@ export default function VideoDiveHero() {
     };
   }, []);
 
-  // Draw a specific normalized progress [0..1] onto the full-bleed canvas
-  const drawFrameAtProgress = useCallback((p: number) => {
+  // Paint exact decoded frame onto full-bleed canvas, or seek live <video> without thrashing while frames warm up
+  const paintVideoProgress = useCallback((p: number) => {
     const clamped = Math.max(0, Math.min(1, p));
-    targetProgressRef.current = clamped;
-
     const canvas = canvasRef.current;
     const video = videoRef.current;
 
@@ -64,40 +67,112 @@ export default function VideoDiveHero() {
         framesRef.current.length - 1,
         Math.max(0, Math.round(clamped * (framesRef.current.length - 1)))
       );
-      if (idx === lastDrawnIdxRef.current) return;
-      const bmp = framesRef.current[idx];
-      if (bmp) {
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-          lastDrawnIdxRef.current = idx;
-          return;
+      if (idx !== lastDrawnIdxRef.current) {
+        const bmp = framesRef.current[idx];
+        if (bmp) {
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            lastDrawnIdxRef.current = idx;
+          }
         }
       }
+      setVideoAtMacbook(clamped >= 0.9);
+      return;
     }
 
-    // Fallback before frame cache finishes (or if ImageBitmap unavailable): direct video seek
+    // Fallback before frame cache finishes: non-thrashing seek on live <video> element
     if (video && Number.isFinite(video.duration) && video.duration > 0) {
       const targetTime = Math.min(clamped * video.duration, Math.max(video.duration - 0.02, 0));
-      if (Math.abs(video.currentTime - targetTime) > 0.015) {
+      if (!video.seeking && Math.abs(video.currentTime - targetTime) > 0.018) {
         video.currentTime = targetTime;
       }
+      const actualRatio = video.currentTime / video.duration;
+      setVideoAtMacbook(actualRatio >= 0.88 || clamped >= 0.94);
     }
   }, []);
 
-  // Paint poster frame immediately on mount, then pre-decode all frames for 60fps forward/backward scrub
+  // Ensure live <video> catches up to latest target right after each seek finishes
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onSeeked = () => {
+      if (framesReadyRef.current || !Number.isFinite(video.duration) || video.duration <= 0) {
+        return;
+      }
+      const targetTime = Math.min(
+        renderedVideoPRef.current * video.duration,
+        Math.max(video.duration - 0.02, 0)
+      );
+      if (Math.abs(video.currentTime - targetTime) > 0.025) {
+        video.currentTime = targetTime;
+      }
+      setVideoAtMacbook(video.currentTime / video.duration >= 0.88);
+    };
+    video.addEventListener("seeked", onSeeked);
+    return () => video.removeEventListener("seeked", onSeeked);
+  }, []);
+
+  // Update target video progress; the continuous 60fps ticker interpolates smoothly across frames
+  const drawFrameAtProgress = useCallback(
+    (p: number) => {
+      const clamped = Math.max(0, Math.min(1, p));
+      targetVideoPRef.current = clamped;
+      if (reducedMotion || Math.abs(renderedVideoPRef.current - clamped) < 0.002) {
+        renderedVideoPRef.current = clamped;
+        paintVideoProgress(clamped);
+      }
+    },
+    [paintVideoProgress, reducedMotion]
+  );
+
+  // Continuous 60fps exponential damping loop for silky-smooth video scrubbing & MacBook inner scroll
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      // 1. Smoothly glide video frames toward target progress
+      const targetV = targetVideoPRef.current;
+      const diffV = targetV - renderedVideoPRef.current;
+      if (Math.abs(diffV) > 0.0003) {
+        const factorV = 1 - Math.exp(-24 * dt);
+        renderedVideoPRef.current =
+          Math.abs(diffV) < 0.0008 ? targetV : renderedVideoPRef.current + diffV * factorV;
+        paintVideoProgress(renderedVideoPRef.current);
+      }
+
+      // 2. Smoothly glide internal MacBook scroll container on wheel gestures
+      const el = laptopScrollRef.current;
+      if (el && innerScrollActiveRef.current) {
+        const diffS = targetInnerScrollRef.current - el.scrollTop;
+        if (Math.abs(diffS) > 0.6) {
+          const factorS = 1 - Math.exp(-15 * dt);
+          el.scrollTop += diffS * factorS;
+        } else {
+          el.scrollTop = targetInnerScrollRef.current;
+          innerScrollActiveRef.current = false;
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [paintVideoProgress]);
+
+  // Pre-decode frames in background; keep canvas transparent until all frames are ready so live <video> never gets masked by frame 0
   useEffect(() => {
     let cancelled = false;
-
-    const posterImg = new Image();
-    posterImg.src = "/media/hero-dive-poster.jpg";
-    posterImg.onload = () => {
-      if (cancelled || framesReadyRef.current || !canvasRef.current) return;
-      const ctx = canvasRef.current.getContext("2d");
-      if (ctx && targetProgressRef.current <= 0.02) {
-        ctx.drawImage(posterImg, 0, 0, canvasRef.current.width, canvasRef.current.height);
-      }
-    };
+    if (canvasRef.current) {
+      canvasRef.current.style.opacity = "0";
+    }
 
     const decoder = document.createElement("video");
     decoder.src = "/media/hero-dive.mp4";
@@ -107,8 +182,8 @@ export default function VideoDiveHero() {
     decoder.crossOrigin = "anonymous";
 
     const offscreen = document.createElement("canvas");
-    offscreen.width = 1600;
-    offscreen.height = 900;
+    offscreen.width = 1440;
+    offscreen.height = 810;
     const offCtx = offscreen.getContext("2d");
 
     const extractFrames = async () => {
@@ -137,20 +212,16 @@ export default function VideoDiveHero() {
         if (typeof createImageBitmap === "function") {
           bitmaps[i] = await createImageBitmap(offscreen);
         }
-        // Immediately paint frame 0 once ready
-        if (i === 0 && canvasRef.current && bitmaps[0]) {
-          const ctx = canvasRef.current.getContext("2d");
-          if (ctx) {
-            ctx.drawImage(bitmaps[0], 0, 0, canvasRef.current.width, canvasRef.current.height);
-          }
-        }
       }
 
       if (!cancelled) {
         framesRef.current = bitmaps;
         framesReadyRef.current = true;
         lastDrawnIdxRef.current = -1;
-        drawFrameAtProgress(targetProgressRef.current);
+        paintVideoProgress(renderedVideoPRef.current);
+        if (canvasRef.current) {
+          canvasRef.current.style.opacity = "1";
+        }
       }
     };
 
@@ -164,7 +235,7 @@ export default function VideoDiveHero() {
       framesRef.current = [];
       decoder.src = "";
     };
-  }, [drawFrameAtProgress]);
+  }, [paintVideoProgress]);
 
   // Idle pendulum sway on lanyard badge
   useEffect(() => {
@@ -199,7 +270,9 @@ export default function VideoDiveHero() {
     );
   }, [reducedMotion, scrollProgress]);
 
-  // GSAP ScrollTrigger: Pin hero & scrub video forward on scroll down, backward on scroll up
+  const scrollProgressRef = useRef(0);
+
+  // GSAP ScrollTrigger: Pin hero & scrub video smoothly into MacBook, followed by a dock pause plateau
   useGSAP(
     () => {
       const section = sectionRef.current;
@@ -208,11 +281,12 @@ export default function VideoDiveHero() {
       const st = ScrollTrigger.create({
         trigger: section,
         start: "top top",
-        end: "+=1400",
+        end: "+=2100",
         pin: true,
-        scrub: 0.25,
+        scrub: 0.14,
         onUpdate: (self) => {
           const p = self.progress;
+          scrollProgressRef.current = p;
           const videoP = Math.min(p / VIDEO_END_PROGRESS, 1);
           drawFrameAtProgress(videoP);
           setScrollProgress(p);
@@ -233,7 +307,7 @@ export default function VideoDiveHero() {
   const scrollToY = useCallback(
     (y: number) => {
       if (lenis) {
-        lenis.scrollTo(y, { duration: 1.2 });
+        lenis.scrollTo(y, { duration: 1.05 });
       } else {
         window.scrollTo({ top: y, behavior: reducedMotion ? "auto" : "smooth" });
       }
@@ -243,6 +317,8 @@ export default function VideoDiveHero() {
 
   const jumpToHeroStart = useCallback(() => {
     setTargetJumpId(null);
+    targetInnerScrollRef.current = 0;
+    innerScrollActiveRef.current = false;
     if (laptopScrollRef.current) {
       laptopScrollRef.current.scrollTop = 0;
     }
@@ -256,66 +332,59 @@ export default function VideoDiveHero() {
       }
       const st = scrollTriggerRef.current;
       if (st) {
-        const targetY = st.start + (st.end - st.start) * 0.92;
+        const targetY = st.start + (st.end - st.start) * 0.88;
         scrollToY(targetY);
       } else {
-        scrollToY(1288);
+        scrollToY(1408);
       }
     },
     [scrollToY]
   );
 
-  // Opacity curves driven by scroll progress
-  const introTextOpacity = Math.max(0, 1 - scrollProgress / 0.22);
-  const laptopUiProgress = Math.max(0, Math.min(1, (scrollProgress - 0.72) / 0.1));
-  const isLaptopActive = laptopUiProgress > 0.2;
+  // Opacity & scale curves driven smoothly by scroll progress + actual video frame arrival
+  const introTextOpacity = Math.max(0, 1 - scrollProgress / 0.14);
+  const rawUi = Math.max(0, Math.min(1, (scrollProgress - 0.31) / 0.09));
+  const laptopUiProgress = videoAtMacbook ? rawUi * rawUi * (3 - 2 * rawUi) : 0;
+  const isLaptopActive = laptopUiProgress > 0.18;
 
-  // Unified wheel handoff: when inside the laptop, wheel scrolls LaptopWebsiteOS;
-  // scrolling up at the very top of LaptopWebsiteOS smoothly scrubs the video backwards to Hero.
+  // Unified capture wheel handoff:
+  // - 0 -> 0.64: outer scroll glides smoothly into the laptop + rests briefly on the open-laptop pause plateau.
+  // - >= 0.64: wheel glides internal LaptopWebsiteOS via 60fps rAF lerp; scrolling back up to top yields back through the plateau.
   useEffect(() => {
-    if (!isLaptopActive) return;
-
     const handleWheel = (e: WheelEvent) => {
+      const p = scrollProgressRef.current;
       const el = laptopScrollRef.current;
-      if (!el) return;
+      if (!el || p < SCROLL_ENGAGE_PROGRESS) return;
 
-      const inside = el.contains(e.target as Node);
-      const atTop = el.scrollTop <= 2;
-      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (!innerScrollActiveRef.current) {
+        targetInnerScrollRef.current = el.scrollTop;
+      }
 
-      if (e.deltaY > 0 && !atBottom) {
-        if (!inside) {
+      if (e.deltaY > 0) {
+        if (targetInnerScrollRef.current < maxScroll - 1) {
           e.preventDefault();
-          el.scrollTop += e.deltaY;
+          e.stopPropagation();
+          targetInnerScrollRef.current = Math.min(
+            maxScroll,
+            targetInnerScrollRef.current + e.deltaY
+          );
+          innerScrollActiveRef.current = true;
         }
         return;
       }
 
-      if (e.deltaY < 0) {
-        if (!atTop) {
-          if (!inside) {
-            e.preventDefault();
-            el.scrollTop += e.deltaY;
-          }
-          return;
-        }
-
-        // At top of internal OS and cursor is inside: hand back scroll-up to scrub video backward
-        if (inside) {
-          e.preventDefault();
-          const nextY = Math.max(0, window.scrollY + e.deltaY * 1.35);
-          if (lenis) {
-            lenis.scrollTo(nextY, { immediate: true });
-          } else {
-            window.scrollTo(0, nextY);
-          }
-        }
+      if (e.deltaY < 0 && targetInnerScrollRef.current > 2) {
+        e.preventDefault();
+        e.stopPropagation();
+        targetInnerScrollRef.current = Math.max(0, targetInnerScrollRef.current + e.deltaY);
+        innerScrollActiveRef.current = true;
       }
     };
 
-    window.addEventListener("wheel", handleWheel, { passive: false });
-    return () => window.removeEventListener("wheel", handleWheel);
-  }, [isLaptopActive, lenis]);
+    window.addEventListener("wheel", handleWheel, { capture: true, passive: false });
+    return () => window.removeEventListener("wheel", handleWheel, { capture: true });
+  }, []);
 
   return (
     <section
@@ -345,8 +414,9 @@ export default function VideoDiveHero() {
         {/* High-speed 60fps scrubbed frame canvas */}
         <canvas
           ref={canvasRef}
-          width={1600}
-          height={900}
+          width={1440}
+          height={810}
+          style={{ opacity: 0 }}
           className="absolute inset-0 h-full w-full object-cover"
         />
 
@@ -358,20 +428,23 @@ export default function VideoDiveHero() {
         />
 
         {/* ===================== DESKTOP END-OF-VIDEO MACBOOK SCREEN DISPLAY ===================== */}
-        {/* Coordinates matched exactly to final frames (vid-90 / vid-100): left 16.5%, top 9.2%, width 67.2%, height 75% */}
+        {/* Coordinates matched exactly to final frames (vid-90 / vid-100): recessed behind physical bezel glass */}
         {!isMobileViewport && (
           <div
             aria-hidden={!isLaptopActive}
             style={{
-              left: "16.8%",
-              top: "9.7%",
-              width: "66.4%",
-              height: "74.2%",
+              left: "16.75%",
+              top: "9.55%",
+              width: "66.5%",
+              height: "74.35%",
               opacity: laptopUiProgress,
-              transform: `scale(${0.965 + 0.035 * laptopUiProgress})`,
+              transform: `scale(${0.985 + 0.015 * laptopUiProgress})`,
               backgroundColor: "#ffffff",
+              borderRadius: "12px 12px 6px 6px",
+              boxShadow:
+                "inset 0 0 0 1px rgba(0, 0, 0, 0.25), inset 0 8px 24px rgba(0, 0, 0, 0.14)",
             }}
-            className={`hidden md:flex absolute z-[9] rounded-[10px] overflow-hidden border border-[#0d0f0e]/20 shadow-[inset_0_0_20px_rgba(0,0,0,0.12)] transition-opacity duration-150 ${
+            className={`hidden md:flex absolute z-[9] overflow-hidden ${
               isLaptopActive ? "pointer-events-auto" : "pointer-events-none"
             }`}
           >
