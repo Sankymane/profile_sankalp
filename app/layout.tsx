@@ -52,6 +52,9 @@ const anton = Anton({
 export const metadata: Metadata = {
   title: `${SITE_META.title} | Sankalp Mane`,
   description: SITE_META.tagline,
+  verification: {
+    google: "1VMRP0PMWY5k5DDPI39JvOLdxpVlfxjQ6DXHVBHCTa4",
+  },
 };
 
 export default function RootLayout({
