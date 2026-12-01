@@ -536,7 +536,7 @@ export default function LaptopWebsiteOS({
                   src={CRICKET_CONTENT.videoSrc}
                   muted
                   playsInline
-                  preload="auto"
+                  preload="metadata"
                   onTimeUpdate={() => {
                     const v = cricketVideoRef.current;
                     if (!v || cricketTriggeredRef.current) return;
@@ -640,7 +640,7 @@ export default function LaptopWebsiteOS({
                     muted
                     loop
                     playsInline
-                    preload="auto"
+                    preload="metadata"
                     className="h-full w-full object-cover"
                   />
                 </OrganicMediaMask>
@@ -679,7 +679,7 @@ export default function LaptopWebsiteOS({
                   muted
                   loop
                   playsInline
-                  preload="auto"
+                  preload="metadata"
                   className="h-full w-full object-cover"
                 />
               </OrganicMediaMask>
@@ -721,7 +721,7 @@ export default function LaptopWebsiteOS({
                   src={SPEAKING_CONTENT.videoSrc}
                   muted
                   playsInline
-                  preload="auto"
+                  preload="metadata"
                   onEnded={() => {
                     setSpeakingPlaying(false);
                     setSpeakingEndedOnce(true);

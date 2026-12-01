@@ -35,6 +35,8 @@ export default function VideoDiveHero() {
 
   const [scrollProgress, setScrollProgress] = useState(0);
   const [videoAtMacbook, setVideoAtMacbook] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+  const [shouldMountOS, setShouldMountOS] = useState(false);
   const [targetJumpId, setTargetJumpId] = useState<string | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -50,7 +52,10 @@ export default function VideoDiveHero() {
     syncMobile();
     mqMobile.addEventListener("change", syncMobile);
 
+    const osTimer = window.setTimeout(() => setShouldMountOS(true), 1200);
+
     return () => {
+      window.clearTimeout(osTimer);
       mqMotion.removeEventListener("change", syncMotion);
       mqMobile.removeEventListener("change", syncMobile);
     };
@@ -169,6 +174,7 @@ export default function VideoDiveHero() {
 
   // Pre-decode frames in background; keep canvas transparent until all frames are ready so live <video> never gets masked by frame 0
   useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) return;
     let cancelled = false;
     if (canvasRef.current) {
       canvasRef.current.style.opacity = "0";
@@ -287,6 +293,9 @@ export default function VideoDiveHero() {
         onUpdate: (self) => {
           const p = self.progress;
           scrollProgressRef.current = p;
+          if (p > 0.015) {
+            setShouldMountOS(true);
+          }
           const videoP = Math.min(p / VIDEO_END_PROGRESS, 1);
           drawFrameAtProgress(videoP);
           setScrollProgress(p);
@@ -327,6 +336,7 @@ export default function VideoDiveHero() {
 
   const jumpToLaptopEnd = useCallback(
     (jumpId?: string) => {
+      setShouldMountOS(true);
       if (jumpId) {
         setTargetJumpId(jumpId);
       }
@@ -335,7 +345,7 @@ export default function VideoDiveHero() {
         const targetY = st.start + (st.end - st.start) * 0.88;
         scrollToY(targetY);
       } else {
-        scrollToY(1408);
+        scrollToY(1848);
       }
     },
     [scrollToY]
@@ -400,6 +410,16 @@ export default function VideoDiveHero() {
         }}
         className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
       >
+        {/* Instant SSR first-paint poster image underneath <video> & <canvas> */}
+        <img
+          src="/media/hero-dive-poster.jpg"
+          alt="Sankalp Mane studio portrait"
+          fetchPriority="high"
+          loading="eager"
+          decoding="sync"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+
         {/* Static-start fallback video (paused at t=0 until pre-decoded frames take over) */}
         <video
           ref={videoRef}
@@ -408,6 +428,8 @@ export default function VideoDiveHero() {
           muted
           playsInline
           preload="auto"
+          onLoadedData={() => setVideoReady(true)}
+          style={{ opacity: videoReady ? 1 : 0 }}
           className="absolute inset-0 h-full w-full object-cover"
         />
 
@@ -429,7 +451,7 @@ export default function VideoDiveHero() {
 
         {/* ===================== DESKTOP END-OF-VIDEO MACBOOK SCREEN DISPLAY ===================== */}
         {/* Coordinates matched exactly to final frames (vid-90 / vid-100): recessed behind physical bezel glass */}
-        {!isMobileViewport && (
+        {!isMobileViewport && shouldMountOS && (
           <div
             aria-hidden={!isLaptopActive}
             style={{

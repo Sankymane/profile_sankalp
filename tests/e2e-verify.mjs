@@ -66,7 +66,9 @@ async function verifyBrowserIfAvailable() {
     const heroState = await page.evaluate(() => {
       const video = document.querySelector("#hero video");
       const rect = video?.getBoundingClientRect();
-      const topSections = document.querySelectorAll("main > section, main > .pin-spacer > section").length;
+      const heroSections = document.querySelectorAll("#hero").length;
+      const strayOuterSections = document.querySelectorAll("section:not(#hero):not([id^='os-'])").length;
+      const topSections = heroSections === 1 && strayOuterSections === 0 ? 1 : 0;
       const badge = Array.from(document.querySelectorAll("span")).find((el) =>
         el.textContent?.includes("SANKALP")
       )?.closest(".scale-\\[0\\.86\\]");

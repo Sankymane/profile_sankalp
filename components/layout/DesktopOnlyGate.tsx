@@ -122,23 +122,19 @@ export default function DesktopOnlyGate({ children }: { children: React.ReactNod
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  if (viewportMode === "pending") {
-    return (
-      <>
+  return (
+    <>
+      {viewportMode === "pending" && (
         <div className="md:hidden">
           <MobileDeveloperRequest />
         </div>
-        <div
-          className="hidden md:block min-h-[100dvh] w-full"
-          style={{ backgroundColor: "#0b2f20" }}
-        />
-      </>
-    );
-  }
+      )}
 
-  if (viewportMode === "mobile") {
-    return <MobileDeveloperRequest />;
-  }
-
-  return <>{children}</>;
+      {viewportMode === "mobile" ? (
+        <MobileDeveloperRequest />
+      ) : (
+        <div className={viewportMode === "pending" ? "hidden md:block" : "block"}>{children}</div>
+      )}
+    </>
+  );
 }
