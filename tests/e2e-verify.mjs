@@ -136,6 +136,39 @@ async function verifyBrowserIfAvailable() {
 
     assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join(", ")}`);
     console.log("✓ Passed live browser white-theme Laptop OS & Hero video scrub assertions");
+
+    // Verify mobile phone viewport displays Developer Request + sankalp-neon.jpg cleanly
+    const mobilePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const mobileErrors = [];
+    mobilePage.on("pageerror", (err) => mobileErrors.push(err.message));
+
+    await mobilePage.goto(BASE_URL, { waitUntil: "networkidle", timeout: 30000 });
+    await mobilePage.waitForTimeout(700);
+
+    const mobileState = await mobilePage.evaluate(() => {
+      const gate = document.querySelector("#mobile-developer-request");
+      const hero = document.querySelector("#hero");
+      const img = gate?.querySelector("img");
+      return {
+        gatePresent: Boolean(gate),
+        heroPresent: Boolean(hero),
+        imgSrc: img?.getAttribute("src") ?? "",
+        imgLoaded: Boolean(img && img.complete && img.naturalWidth > 0),
+        text: gate?.textContent ?? "",
+      };
+    });
+
+    assert.equal(mobileState.gatePresent, true, "Mobile phone must show #mobile-developer-request gate");
+    assert.equal(mobileState.heroPresent, false, "Desktop #hero must not render on mobile phone");
+    assert.ok(mobileState.imgSrc.includes("sankalp-neon.jpg"), "Mobile gate must use Sankalp Element 2 image");
+    assert.equal(mobileState.imgLoaded, true, "Mobile gate Sankalp image must load completely");
+    assert.ok(
+      mobileState.text.toLowerCase().includes("developer request") &&
+        mobileState.text.toLowerCase().includes("please visit on desktop"),
+      "Mobile gate must display Developer Request and Please Visit On Desktop copy"
+    );
+    assert.equal(mobileErrors.length, 0, `Unexpected mobile page errors: ${mobileErrors.join(", ")}`);
+    console.log("✓ Passed live mobile phone Developer Request gate assertions");
   } finally {
     await browser.close();
   }
