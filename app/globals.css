@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+:root {
+  /* Unified Studio Emerald Design System */
+  --studio-950: #071e15;
+  --studio-900: #0b2f20;
+  --studio-850: #0a291c;
+  --studio-800: #11402c;
+  --studio-700: #14503a;
+  --studio-600: #1a5a40;
+  --mint: #cfeee0;
+  --mint-soft: rgba(207, 238, 224, 0.18);
+  --ink: #0d0f0e;
+  --paper: #ffffff;
+  --text-primary: #f3f7f5;
+  --text-muted: #b7d7c8;
+  --border-subtle: rgba(207, 238, 224, 0.18);
+}
+
+@property --mt {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --m0 {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --mb {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+@property --ms {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
+@layer base {
+  html {
+    background-color: var(--studio-900);
+    color: var(--text-primary);
+    color-scheme: dark;
+    scroll-behavior: auto;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--studio-900);
+    color: var(--text-primary);
+    overflow-x: clip;
+    font-family: var(--font-inter-tight), sans-serif;
+    font-feature-settings: "ss01" on, "cv01" on;
+  }
+
+  ::selection {
+    background-color: rgba(207, 238, 224, 0.32);
+    color: #071e15;
+  }
+}
+
+/* Custom thin studio scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #071e15;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1a5a40;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #cfeee0;
+}
+
+/* Unified Studio Emerald Surfaces & Motifs */
+.studio-canvas-dark {
+  background: radial-gradient(circle at 22% 24%, rgba(26, 90, 64, 0.38), transparent 52%),
+    radial-gradient(circle at 82% 76%, rgba(207, 238, 224, 0.08), transparent 46%),
+    linear-gradient(180deg, #0b2f20 0%, #071e15 100%);
+}
+
+.studio-canvas-deep {
+  background: radial-gradient(circle at 76% 28%, rgba(20, 80, 58, 0.42), transparent 52%),
+    radial-gradient(circle at 18% 80%, rgba(207, 238, 224, 0.07), transparent 45%),
+    linear-gradient(180deg, #071e15 0%, #0a291c 55%, #0b2f20 100%);
+}
+
+.studio-glass {
+  background: rgba(11, 47, 32, 0.72);
+  border: 1px solid rgba(207, 238, 224, 0.18);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 24px 50px rgba(4, 22, 15, 0.45),
+    inset 0 1px 0 0 rgba(207, 238, 224, 0.12);
+}
+
+.paper-ticket {
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow:
+    0 4px 0 rgba(7, 30, 21, 0.22),
+    0 20px 44px rgba(4, 22, 15, 0.45);
+}
+
+/* Laptop Dive Studio Hero Stage */
+.hero-studio-stage {
+  background: linear-gradient(180deg, #0c3523 0%, #14503a 48%, #0b2f20 100%);
+  --n: min(calc(100vw / 1440), calc(100vh / 900));
+}
+
+.hero-tag {
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font-inter-tight), sans-serif;
+  font-weight: 650;
+  box-shadow:
+    0 3px 0 rgba(0, 0, 0, 0.18),
+    0 6px 14px rgba(0, 0, 0, 0.18);
+  transition: transform 0.22s cubic-bezier(0.25, 1, 0.5, 1), background-color 0.2s ease;
+}
+
+.hero-tag:hover {
+  transform: translateY(-2px) rotate(-1.5deg);
+  background: var(--mint);
+}
+
+.hero-tag:active {
+  transform: translateY(1px) rotate(-0.5deg);
+}
+
+.hero-case-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 9999px;
+  background: #ffffff;
+  color: var(--studio-800);
+  box-shadow:
+    0 3px 0 rgba(0, 0, 0, 0.2),
+    0 10px 22px rgba(0, 0, 0, 0.28);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.hero-case-btn:hover {
+  background: var(--mint);
+  transform: scale(1.06);
+}
+
+.hero-laptop-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.04) 36%,
+    rgba(255, 255, 255, 0) 58%
+  );
+}
+
+.hero-edge-fade {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent var(--mt),
+    #000 var(--m0),
+    #000 var(--mb),
+    transparent var(--ms)
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--mt),
+    #000 var(--m0),
+    #000 var(--mb),
+    transparent var(--ms)
+  );
+  transition:
+    --mt 0.9s cubic-bezier(0.65, 0, 0.35, 1),
+    --m0 0.9s cubic-bezier(0.65, 0, 0.35, 1),
+    --mb 0.9s cubic-bezier(0.65, 0, 0.35, 1),
+    --ms 0.9s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes dripBead {
+  0% {
+    transform: translateY(0) scaleY(0.8);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(28px) scaleY(1.25);
+    opacity: 0;
+  }
+}
+
+.hero-drip-bead {
+  animation: dripBead 1.75s cubic-bezier(0.55, 0, 0.35, 1) infinite;
+}
+
+/* Reduced motion safe fallback */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Dialog backdrop styling */
+dialog.studio-dialog::backdrop {
+  background: rgba(4, 22, 15, 0.84);
+  backdrop-filter: blur(10px);
+}

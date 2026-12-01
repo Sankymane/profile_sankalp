@@ -1,0 +1,10 @@
+**/node_modules/
+**/.next/
+**/.next-qa/
+out/
+build/
+.DS_Store
+next-env.d.ts
+*.tsbuildinfo
+agents_skill/
+Sankalp Element/
